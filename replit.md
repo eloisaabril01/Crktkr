@@ -14,8 +14,8 @@ A Python CLI tool for automating Instagram account creation. This is a command-l
 
 ## Running the Application
 Run `python main.py` in the console. The script will:
-1. Prompt for an email address
-2. Send a verification email to that address
+1. Prompt for a phone number
+2. Send a verification SMS to that number
 3. Prompt for the verification code
 4. Create the Instagram account
 5. Display and optionally save the credentials

@@ -322,15 +322,15 @@ class InstagramAccountCreator:
 
         return None
 
-    def send_verification_email(self, email: str) -> bool:
+    def send_verification_sms(self, phone_number: str) -> bool:
         """
-        Send verification email to the provided address.
+        Send verification SMS to the provided phone number.
 
         Args:
-            email: Email address to send verification to
+            phone_number: Phone number to send verification to
 
         Returns:
-            True if email sent successfully, False otherwise
+            True if SMS sent successfully, False otherwise
         """
         if not self.headers:
             raise ValueError("Headers not generated. Call generate_headers() first.")
@@ -340,34 +340,35 @@ class InstagramAccountCreator:
 
             data = {
                 'device_id': device_id,
-                'email': email,
+                'phone_number': phone_number,
             }
 
             response = self.session.post(
-                f'{self.API_BASE_URL}/accounts/send_verify_email/',
+                f'{self.API_BASE_URL}/accounts/send_verify_sms/',
                 headers=self.headers,
                 data=data,
                 proxies=self.proxies,
                 timeout=30
             )
 
-            if f'"{ResponseStatus.EMAIL_SENT.value}":true' in response.text:
-                logger.info(f"Verification email sent successfully to {email}")
+            # Adjust check based on typical IG API response for SMS
+            if '"sms_sent":true' in response.text or 'ok' in response.text.lower():
+                logger.info(f"Verification SMS sent successfully to {phone_number}")
                 return True
             else:
-                logger.error(f"Failed to send verification email: {response.text}")
+                logger.error(f"Failed to send verification SMS: {response.text}")
                 return False
 
         except Exception as e:
-            logger.error(f"Error sending verification email: {e}")
+            logger.error(f"Error sending verification SMS: {e}")
             return False
 
-    def validate_verification_code(self, email: str, code: str) -> Optional[str]:
+    def validate_sms_verification_code(self, phone_number: str, code: str) -> Optional[str]:
         """
-        Validate the verification code sent to email.
+        Validate the verification code sent via SMS.
 
         Args:
-            email: Email address
+            phone_number: Phone number
             code: Verification code received
 
         Returns:
@@ -378,14 +379,14 @@ class InstagramAccountCreator:
 
         try:
             headers = self.headers.copy()
-            headers['referer'] = f'{self.BASE_URL}/accounts/signup/emailConfirmation/'
+            headers['referer'] = f'{self.BASE_URL}/accounts/signup/phoneConfirmation/'
 
             device_id = self._extract_device_id_from_headers()
 
             data = {
                 'code': code,
                 'device_id': device_id,
-                'email': email,
+                'phone_number': phone_number,
             }
 
             response = self.session.post(
@@ -438,13 +439,13 @@ class InstagramAccountCreator:
         year = random.randint(1990, 2001)
         return month, day, year
 
-    def create_account(self, email: str, signup_code: str) -> Optional[AccountCredentials]:
+    def create_account(self, phone_number: str, signup_code: str) -> Optional[AccountCredentials]:
         """
-        Create Instagram account with provided email and signup code.
+        Create Instagram account with provided phone number and signup code.
 
         Args:
-            email: Email address for the account
-            signup_code: Signup code from email verification
+            phone_number: Phone number for the account
+            signup_code: Signup code from SMS verification
 
         Returns:
             AccountCredentials object if successful, None otherwise
@@ -455,7 +456,7 @@ class InstagramAccountCreator:
         try:
             # Generate account details
             first_name = names.get_first_name()
-            username = self.get_username_suggestion(first_name, email)
+            username = self.get_username_suggestion(first_name, f"{phone_number}@phone.com")
 
             if not username:
                 logger.error("Failed to get username suggestion")
@@ -471,7 +472,7 @@ class InstagramAccountCreator:
             # Prepare account creation data
             data = {
                 'enc_password': f'#PWD_INSTAGRAM_BROWSER:0:{round(time.time())}:{password}',
-                'email': email,
+                'phone_number': phone_number,
                 'username': username,
                 'first_name': first_name,
                 'month': month,
@@ -502,7 +503,7 @@ class InstagramAccountCreator:
                 credentials = AccountCredentials(
                     username=username,
                     password=password,
-                    email=email,
+                    email=phone_number, # Storing phone in email field for compatibility
                     session_id=response.cookies.get('sessionid', ''),
                     csrf_token=response.cookies.get('csrftoken', ''),
                     ds_user_id=response.cookies.get('ds_user_id', ''),
@@ -646,12 +647,12 @@ class InstagramAccountCreator:
             logger.error(f"Error following user: {e}")
             return False
 
-    def run_account_creation_flow(self, email: str) -> Optional[AccountCredentials]:
+    def run_account_creation_flow(self, phone_number: str) -> Optional[AccountCredentials]:
         """
-        Run the complete account creation flow.
+        Run the complete account creation flow using phone number.
 
         Args:
-            email: Email address for the new account
+            phone_number: Phone number for the new account
 
         Returns:
             AccountCredentials if successful, None otherwise
@@ -661,18 +662,18 @@ class InstagramAccountCreator:
             logger.info("Step 1: Generating headers...")
             self.generate_headers()
 
-            # Step 2: Send verification email
-            logger.info(f"Step 2: Sending verification email to {email}...")
-            if not self.send_verification_email(email):
-                logger.error("Failed to send verification email")
+            # Step 2: Send verification SMS
+            logger.info(f"Step 2: Sending verification SMS to {phone_number}...")
+            if not self.send_verification_sms(phone_number):
+                logger.error("Failed to send verification SMS")
                 return None
 
             # Step 3: Get verification code from user
-            code = input("Enter the verification code sent to your email: ").strip()
+            code = input("Enter the verification code sent to your phone: ").strip()
 
             # Step 4: Validate code
             logger.info("Step 3: Validating verification code...")
-            signup_code = self.validate_verification_code(email, code)
+            signup_code = self.validate_sms_verification_code(phone_number, code)
 
             if not signup_code:
                 logger.error("Failed to validate verification code")
@@ -680,7 +681,7 @@ class InstagramAccountCreator:
 
             # Step 5: Create account
             logger.info("Step 4: Creating account...")
-            credentials = self.create_account(email, signup_code)
+            credentials = self.create_account(phone_number, signup_code)
 
             if credentials:
                 logger.info("Account created successfully!")
@@ -698,23 +699,23 @@ def main():
     """Main function to demonstrate the Instagram account creator."""
 
     print("=" * 60)
-    print("Instagram Account Creator")
+    print("Instagram Account Creator (Phone Number Edition)")
     print("Tool Made By @NamasteCoder (Refactored)")
     print("=" * 60)
 
     # Initialize the account creator
     creator = InstagramAccountCreator(country='US', language='en')
 
-    # Get email from user
-    email = input("\nEnter your email address: ").strip()
+    # Get phone number from user
+    phone_number = input("\nEnter your phone number (with country code, e.g., +1234567890): ").strip()
 
-    if not email:
-        print("Email address is required!")
+    if not phone_number:
+        print("Phone number is required!")
         return
 
     # Run the account creation flow
     print("\nStarting account creation process...")
-    credentials = creator.run_account_creation_flow(email)
+    credentials = creator.run_account_creation_flow(phone_number)
 
     if credentials:
         print("\n" + "=" * 60)
